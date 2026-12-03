@@ -102,7 +102,7 @@ func (p *AEPProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *
 			"oidc": schema.SingleNestedAttribute{
 				Optional: true,
 				MarkdownDescription: "The caller's OIDC access token for the Change and read APIs. Only human identities are accepted for change requests; " +
-					"service account tokens are refused before anything is sent. Sources are tried in order: `token`, `token_file`, `token_command`, then the environment variable `token_env` (default `AEP_OIDC_TOKEN`).",
+					"service account tokens are refused before anything is sent. Sources are tried in order: `token`, `token_file` (or `AEP_OIDC_TOKEN_FILE`), `token_command` (or `AEP_OIDC_TOKEN_COMMAND`, run with `/bin/sh -c`), then the environment variable `token_env` (default `AEP_OIDC_TOKEN`).",
 				Attributes: map[string]schema.Attribute{
 					"token":      schema.StringAttribute{Optional: true, Sensitive: true, MarkdownDescription: "Access token. Prefer the environment variable."},
 					"token_file": schema.StringAttribute{Optional: true, MarkdownDescription: "File holding the access token, read on every request."},
@@ -193,6 +193,11 @@ func (p *AEPProvider) Configure(ctx context.Context, req provider.ConfigureReque
 	}
 	if tokens.File == "" {
 		tokens.File = os.Getenv("AEP_OIDC_TOKEN_FILE")
+	}
+	if len(tokens.Command) == 0 && tokens.Token == "" && tokens.File == "" {
+		if cmd := os.Getenv("AEP_OIDC_TOKEN_COMMAND"); cmd != "" {
+			tokens.Command = []string{"/bin/sh", "-c", cmd}
+		}
 	}
 	ca := m.CACertificate.ValueString()
 	if ca == "" {

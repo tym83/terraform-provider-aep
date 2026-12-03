@@ -81,7 +81,8 @@ func isPrimitive(n *Node) bool {
 }
 
 func description(n *Node) string {
-	d := strings.TrimSpace(n.Description)
+	// CRD descriptions are wrapped Go comments; join them into one paragraph.
+	d := strings.Join(strings.Fields(n.Description), " ")
 	var extra []string
 	if len(n.Enum) > 0 {
 		vals := make([]string, 0, len(n.Enum))

@@ -11,7 +11,7 @@ import (
 )
 
 // Generate documentation with tfplugindocs.
-//go:generate go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name aep
+//go:generate go tool tfplugindocs generate --provider-name aep
 
 // version is set by GoReleaser.
 var version = "dev"

@@ -1,0 +1,39 @@
+---
+page_title: "AEP Provider"
+description: |-
+  Manage Aenix Enterprise Platform organizations, control planes, rate cards, external clusters, OpenChoreo application declarations and governed change requests.
+---
+
+# AEP Provider
+
+The AEP provider manages [Aenix Enterprise Platform](https://github.com/tym83/aep) declarations as code. It covers two audiences.
+
+Platform administrators declare the platform itself: `aep_organization`, `aep_control_plane`, `aep_rate_card` and `aep_external_cluster` are AEP custom resources on the management Kubernetes cluster. Terraform owns the declaration only; the AEP operator derives tenants, clusters, HelmReleases and OpenChoreo environments from it.
+
+Organization members declare their applications: `aep_project`, `aep_component`, `aep_resource` and the non-production bindings `aep_release_binding` and `aep_resource_release_binding` are OpenChoreo objects in the organization namespace of the OpenChoreo control plane.
+
+## How production changes work
+
+Terraform never writes to production directly. A binding resource refuses an environment of the production tier or one whose change model is `required`, and the error shows the matching `aep_change_request`. A change request is submitted to the AEP Change API with the caller's own OIDC identity; service account tokens are refused, and approval stays with a different person in AEP (portal, ITSM or the Change API). The alternative is the existing GitOps flow, in which a merged ProductionRelease document becomes a change request.
+
+The change request resource is an immutable receipt. Its idempotency key is derived from the request, so an apply that timed out can be repeated without creating a duplicate. A change that still waits for approval is reported as a warning with `pending_approval = true`, never as success. Destroying the resource only removes the receipt from state, because the Change API has no cancel.
+
+## Ownership and GitOps
+
+Kubernetes objects are written with server-side apply under the field manager `terraform-provider-aep`. Fields this configuration does not set stay with their owners, and server defaults do not show up as drift. Objects reconciled by Flux (the platform or organization repository) or owned by the AEP operator are refused with an explanation instead of being overwritten in a loop. If another field manager owns a field this configuration sets, the apply stops with a conflict; `force_conflicts = true` in the connection makes Terraform take the field over.
+
+`aep_organization`, `aep_control_plane` and `aep_rate_card` have `deletion_protection = true` by default: deleting an Organization decommissions its tenants and clusters. Fields the CRD marks immutable force replacement, and replacement of a protected object is refused at plan time with the reason. Add `lifecycle { prevent_destroy = true }` as a second guard.
+
+## Authentication
+
+The provider uses up to three connections, and each resource needs only its own:
+
+- `kubernetes`: the management cluster, for platform resources and the Organization lookups of data sources.
+- `openchoreo`: the Kubernetes API of the OpenChoreo control plane cluster, for application declarations.
+- `change_api_url`, `read_api_url` and `oidc`: the AEP HTTP APIs, for change requests and read models.
+
+Kubeconfig files may use exec credential plugins such as kubelogin, so no long-lived token has to appear in the configuration or the state.
+
+{{ tffile "examples/provider/provider.tf" }}
+
+{{ .SchemaMarkdown | trimspace }}

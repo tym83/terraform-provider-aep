@@ -1,0 +1,1 @@
+terraform import aep_resource_release_binding.orders_db_dev acme/orders-db-dev

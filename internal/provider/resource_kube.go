@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/big"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -748,6 +750,11 @@ func (r *kubeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			}
 		}
 	}
+	if !req.State.Raw.IsNull() && collapseEquivalentPlan(r.def.Kind.Spec, state, plan) {
+		// Only JSON formatting of opaque parameters differs: plan no change.
+		resp.Plan.Raw = req.State.Raw
+		return
+	}
 	if r.def.GuardWrite != nil && r.clients != nil {
 		spec, err := specKnown(r.def.Kind.Spec, plan)
 		ns := r.namespaceOf(plan, spec)
@@ -830,4 +837,34 @@ func immutableChanges(n *crdschema.Node, s, p tftypes.Value, at string) []string
 		return out
 	}
 	return nil
+}
+
+// computedOnly are attributes the provider alone sets; the framework marks
+// them unknown whenever the configuration differs from state.
+var computedOnly = map[string]bool{attrID: true, attrUID: true, attrGeneration: true, attrReady: true, attrConditions: true, attrStatusJSON: true}
+
+// collapseEquivalentPlan reports whether plan differs from state only in the
+// formatting of opaque JSON parameters and in provider-computed attributes.
+func collapseEquivalentPlan(spec *crdschema.Node, state, plan values) bool {
+	opaque := map[string]bool{}
+	for _, p := range spec.Properties {
+		if p.Opaque() {
+			opaque[p.TFName] = true
+		}
+	}
+	for k, pv := range plan {
+		sv := state[k]
+		if pv.Equal(sv) || (computedOnly[k] && !pv.IsKnown()) {
+			continue
+		}
+		if opaque[k] && pv.IsKnown() && !pv.IsNull() && sv.IsKnown() && !sv.IsNull() {
+			var a, b string
+			var ja, jb any
+			if pv.As(&a) == nil && sv.As(&b) == nil && json.Unmarshal([]byte(a), &ja) == nil && json.Unmarshal([]byte(b), &jb) == nil && reflect.DeepEqual(ja, jb) {
+				continue
+			}
+		}
+		return false
+	}
+	return true
 }

@@ -1,0 +1,7 @@
+/terraform-provider-aep
+/dist/
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+/bin/

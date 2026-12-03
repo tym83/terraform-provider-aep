@@ -127,3 +127,16 @@ func TestOpaqueSubset(t *testing.T) {
 		t.Fatal("changed value must show as drift")
 	}
 }
+
+func TestFromJSONKeepsZeroValueDroppedByServer(t *testing.T) {
+	n := &Node{Type: "boolean"}
+	prior := tftypes.NewValue(tftypes.Bool, false)
+	got, err := FromJSON(n, nil, prior, false)
+	if err != nil || !got.Equal(prior) {
+		t.Fatalf("absent false must stay false, got %v (%v)", got, err)
+	}
+	set := tftypes.NewValue(tftypes.Bool, true)
+	if got, _ = FromJSON(n, nil, set, false); !got.IsNull() {
+		t.Fatalf("absent true must read as removed, got %v", got)
+	}
+}

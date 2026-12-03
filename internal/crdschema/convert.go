@@ -158,6 +158,11 @@ func FromJSON(n *Node, live any, prior tftypes.Value, full bool) (tftypes.Value,
 	typ := TFType(n)
 	null := tftypes.NewValue(typ, nil)
 	priorSet := prior.IsKnown() && !prior.IsNull()
+	if live == nil && priorSet && zeroScalar(prior) {
+		// Kubernetes types drop zero values (omitempty): an absent false, 0 or
+		// "" is the value Terraform wrote, not a change made by someone else.
+		return prior, nil
+	}
 	if live == nil || (!full && !priorSet) {
 		return null, nil
 	}
@@ -323,4 +328,20 @@ func normalize(v any) any {
 	var out any
 	_ = json.Unmarshal(raw, &out)
 	return out
+}
+
+// zeroScalar reports whether v is false, 0 or the empty string.
+func zeroScalar(v tftypes.Value) bool {
+	switch {
+	case v.Type().Is(tftypes.Bool):
+		var b bool
+		return v.As(&b) == nil && !b
+	case v.Type().Is(tftypes.String):
+		var s string
+		return v.As(&s) == nil && s == ""
+	case v.Type().Is(tftypes.Number):
+		f := new(big.Float)
+		return v.As(&f) == nil && f != nil && f.Sign() == 0
+	}
+	return false
 }

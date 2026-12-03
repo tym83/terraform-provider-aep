@@ -208,7 +208,9 @@ func TestAccOpenChoreoDeclarations(t *testing.T) {
 				ImportState:             true,
 				ImportStateId:           org + "/" + project + "-svc",
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"deletion_protection", "timeout", "labels", "annotations", "parameters", "component_type.kind", "auto_build", "workflow", "traits"},
+				// auto_deploy = false is not stored by the API server (omitempty), so
+				// an import cannot recover it; the next plan still shows no change.
+				ImportStateVerifyIgnore: []string{"deletion_protection", "timeout", "labels", "annotations", "parameters", "component_type.kind", "auto_build", "auto_deploy", "workflow", "traits"},
 			},
 			{
 				Config:      declarationsConfig(org, project, prod, ct, `jsonencode({ replicas = 1 })`),
